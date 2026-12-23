@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://classboard.tigerssam.chatgpt.site; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#ffffff"><title>반편성 보드</title><link rel="stylesheet" href="./board.css?v=d044f5f3d091"><script defer src="./excel.js?v=d044f5f3d091"></script></head>
+<body class="locked">
+<section id="entrance" aria-labelledby="gateTitle">
+ <div class="gateCard">
+  <div class="gateBrand"><span id="gateIcon"></span><h1 id="gateTitle">반편성 보드</h1></div>
+  <p id="gateIntro">담당 학년을 선택하세요. 다음 화면에서 관리자 번호를 확인합니다.</p>
+  <form id="loginForm" autocomplete="off">
+   <fieldset><legend>담당 학년</legend>
+    <div class="gradeChoices">
+     <label><input type="radio" name="grade" value="1" checked><span>1학년<i data-icon="Check"></i></span></label>
+     <label><input type="radio" name="grade" value="2"><span>2학년<i data-icon="Check"></i></span></label>
+    </div>
+   </fieldset>
+   <input id="pin" type="hidden">
+   <button type="submit" class="primary">관리자 인증으로 이동</button>
+  </form>
+  <div id="gateError" role="alert" hidden></div>
+  <details id="invited">
+   <summary><i data-icon="Link"></i>공동 작업 링크로 입장<i data-icon="ChevronDown"></i></summary>
+   <p>받은 링크를 직접 열거나 아래에 붙여 넣으세요. 관리자 번호 없이 바로 참여할 수 있습니다.</p>
+   <form id="inviteForm"><input type="password" autocomplete="off" id="entryLink" placeholder="공동 작업 링크 붙여넣기" aria-label="공동 작업 링크" required><button type="submit" class="tint">참여</button></form>
+  </details>
+  <a href="https://classboard.tigerssam.chatgpt.site/" style="display:block;margin-top:20px;font-size:.85rem;color:#515b82;text-align:center">기존 주소에서 열기</a>
+ </div>
+</section>
+<header class="top"><div class="frame line">
+ <div class="brand"><svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="11" fill="#5052d9"/><rect x="8.4" y="10" width="10.3" height="20" rx="2.9" fill="#cfd6ff"/><rect x="21" y="10" width="10.4" height="20" rx="2.9" fill="white"/><path d="M11.5 15.4h4M11.5 20h3M24.3 15.4h4M24.3 20h3" stroke="#5c60de" stroke-width="1.65" stroke-linecap="round"/></svg>반편성 보드</div>
+ <span id="roleBadge"></span><div class="sep"></div><span id="status" class="status" role="status"></span><div class="grow"></div>
+ <div class="topActions"><button class="flat" id="history" data-act="history" title="버전 기록"><i data-icon="History"></i><span>버전 기록</span></button><div class="sep"></div><div id="people"></div>
+ <button type="button" id="editName" data-act="edit-name" aria-haspopup="dialog" aria-label="내 이름 수정"><span>내 이름</span><b id="myName"></b><i data-icon="Pencil"></i></button>
+ <button class="tint" data-act="share"><i data-icon="UsersRound"></i>공동 작업</button>
+ <button class="flat" id="signOut" data-act="logout" title="나가기" aria-label="나가기"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M15 7l5 5-5 5M9 12h11"/></svg><span>나가기</span></button></div>
+</div></header>
+<main class="frame">
+ <section class="intro"><div class="introLeft">
+  <div class="titleline"><button id="workTitle" data-act="boards" aria-label="명단 전환" aria-haspopup="dialog"></button><span id="example">예시 명단</span></div>
+  <div id="facts"></div>
+ </div><div class="actions"><button data-act="export"><i data-icon="Download"></i>엑셀 내보내기</button><button data-act="upload" class="primary"><i data-icon="Upload"></i>엑셀 불러오기</button></div>
+ </section>
+ <section class="bar">
+  <div class="search"><i data-icon="Search"></i><input type="search" id="search" placeholder="이름 또는 학번 검색" aria-label="이름 또는 학번 검색" autocomplete="off"><kbd>/</kbd></div>
+  <div class="anchor"><button id="filter" data-act="filter" aria-expanded="false"></button><div class="popover" id="filterMenu" hidden></div></div>
+  <div id="sort" class="segmented" role="group" aria-label="각 반 정렬"></div>
+  <div class="segmented" id="studentView" role="group" aria-label="학생 번호 표시 방식">
+   <button type="button" data-act="student-view" data-view="id" aria-pressed="true" class="active" title="현재 배정된 학번을 표시합니다.">학번 보기</button>
+   <button type="button" data-act="student-view" data-view="number" aria-pressed="false" title="현재 배정된 번호만 표시합니다. 내 화면에만 적용됩니다.">번호 보기</button>
+  </div>
+  <label class="labelMode"><span>반 표시</span><select id="labelMode" aria-label="반 표시 방식" title="모든 참여자의 반 표시와 엑셀 배정반에 적용됩니다"><option value="original">원래 표기</option><option value="number">1, 2, 3</option><option value="alpha">A, B, C</option><option value="korean">가, 나, 다</option></select><i data-icon="ChevronDown"></i></label>
+  <button type="button" id="overview" data-act="overview" aria-pressed="false"><i data-icon="Maximize2"></i>모든 반 보기</button>
+  <div class="grow"></div>
+  <div class="tools"><button type="button" id="undo" data-act="undo" class="tint" title="한 단계씩 실행 취소 (Ctrl+Z)" aria-keyshortcuts="Control+Z Meta+Z"><i data-icon="Undo2"></i>뒤로 가기</button><button id="redo" data-act="redo" class="flat square" title="다시 실행 (Ctrl+Y)" aria-label="다시 실행"><i data-icon="Redo2"></i></button><div class="sep"></div><button class="flat" data-act="reset" id="reset"><i data-icon="RotateCcw"></i>초기화</button></div>
+ </section>
+ <div class="hintline"><div class="hint" id="hint" aria-live="polite"></div><div id="paging"></div></div>
+ <section class="viewport" id="viewport" aria-label="반별 학생 명단" tabindex="-1"><div id="columns"></div></section>
+</main>
+<footer class="copyright">© 2026. 타이거쌤 All rights reserved.</footer>
+<div id="versionPanel" hidden></div>
+<dialog id="modal" aria-labelledby="dialogTitle"></dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<input type="file" hidden id="file" accept=".xlsx,.xls">
+<noscript>반편성 보드를 사용하려면 자바스크립트를 켜 주세요.</noscript>
+<script defer src="./board.js?v=d044f5f3d091"></script>
+</body></html>
