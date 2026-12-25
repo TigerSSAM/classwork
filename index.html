@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://classboard.tigerssam.chatgpt.site; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#ffffff"><title>반편성 보드</title><link rel="stylesheet" href="./board.css?v=d044f5f3d091"><script defer src="./excel.js?v=d044f5f3d091"></script></head>
+<html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://classboard.tigerssam.chatgpt.site; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'; object-src 'none'"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#ffffff"><title>반편성 보드</title><link rel="stylesheet" href="./board.css?v=8e99c56bb815"><script defer src="./excel.js?v=8e99c56bb815"></script></head>
 <body class="locked">
 <section id="entrance" aria-labelledby="gateTitle">
  <div class="gateCard">
@@ -36,7 +36,7 @@
  <section class="intro"><div class="introLeft">
   <div class="titleline"><button id="workTitle" data-act="boards" aria-label="명단 전환" aria-haspopup="dialog"></button><span id="example">예시 명단</span></div>
   <div id="facts"></div>
- </div><div class="actions"><button data-act="export"><i data-icon="Download"></i>엑셀 내보내기</button><button data-act="upload" class="primary"><i data-icon="Upload"></i>엑셀 불러오기</button></div>
+ </div><div class="actions"><button id="rules" data-act="rules" aria-haspopup="dialog">같은 반 금지 확인</button><button data-act="export"><i data-icon="Download"></i>엑셀 내보내기</button><button data-act="upload" class="primary"><i data-icon="Upload"></i>엑셀 불러오기</button></div>
  </section>
  <section class="bar">
   <div class="search"><i data-icon="Search"></i><input type="search" id="search" placeholder="이름 또는 학번 검색" aria-label="이름 또는 학번 검색" autocomplete="off"><kbd>/</kbd></div>
@@ -60,5 +60,5 @@
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <input type="file" hidden id="file" accept=".xlsx,.xls">
 <noscript>반편성 보드를 사용하려면 자바스크립트를 켜 주세요.</noscript>
-<script defer src="./board.js?v=d044f5f3d091"></script>
+<script defer src="./board.js?v=8e99c56bb815"></script>
 </body></html>

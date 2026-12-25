@@ -333,3 +333,49 @@ body.locked{min-height:100dvh}
  .bar .tools #reset{padding-inline:3px}
  .bar .tools .sep{display:none}
 }
+
+/* Keep the whole student row colored in every view, including hover and selection. */
+.actions{flex-shrink:0}
+#rules.hasClash{color:#a21a32;border-color:#efb6c0;background:#fff4f6}
+#rules.hasClash:hover{background:#ffe7ed}
+.ruleCount{padding:2px 7px;font-size:.8rem;line-height:1.4;border-radius:20px;background:#eef1fa;color:#555f79}
+.hasClash .ruleCount{background:#b51631;color:white}
+.card button.student[data-conflict],.card button.student[data-conflict]:hover{
+ background:var(--flag-fill);color:var(--flag-ink);border-radius:0;animation:none
+}
+.card .student[data-conflict] .sid,.card .student[data-conflict] .score,.card .student[data-conflict] .pname{color:inherit}
+.card .student[data-conflict] .track{display:none}
+.card .student[data-conflict]:after{left:0;right:0;background:#fff6}
+.card .student[data-conflict]:before{background:currentColor}
+.card .student[data-conflict] mark{background:#ffec8c;color:#352b00}
+.card .student[data-conflict]:hover{filter:brightness(.94)}
+.card .student[data-conflict].chosen,.card .student[data-conflict]:focus-visible{box-shadow:inset 0 0 0 2px #202263,inset 0 0 0 4px white;outline:0}
+.card button.student[data-conflict][data-mixed]>span{color:#321929;background:#fffffff2;border-radius:3px;width:fit-content;max-width:100%;padding-inline:2px}
+.overview .card button.student[data-mixed]>.pname{justify-self:center}
+.card button.student[data-mixed]>.score{justify-self:end}
+.ruleDialog .sectionhead{padding-bottom:9px}
+.ruleDialog .ruleIntro{margin:0 0 16px;line-height:1.65}
+.ruleDialog .ruleIntro b{color:#2d3752}
+#ruleList{display:grid;gap:12px}
+.ruleCard{padding:11px 16px 14px;border-radius:13px;background:#fafbfe;border:1px solid #e1e5ef;min-width:0;scroll-margin-bottom:90px}
+.ruleHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.ruleCard .ruleHead label{display:flex;align-items:center;gap:8px;font-weight:750;font-size:1rem;color:var(--ink)}
+.ruleDot{display:inline-block;width:13px;height:13px;border-radius:4px;flex:none;box-shadow:inset 0 0 0 1px #45154310}
+.ruleHead .flat{min-height:31px;padding:0 6px;gap:5px;color:var(--muted)}
+.ruleHead .flat:hover{background:#ffe9ed;color:#ab233b}
+.ruleCard textarea{display:block;resize:vertical;width:100%;min-height:76px;border-radius:9px;padding:11px 12px;background:white;border:1px solid #ced6e5;line-height:1.55;font:inherit;color:var(--ink);scroll-margin-block:14px 96px}
+.ruleCard textarea:focus,.ruleInfo select:focus{outline:2px solid #6567dc;outline-offset:1px}
+.ruleCard textarea::placeholder{color:#8491a8}
+.ruleInfo:not(:empty){padding-top:10px;display:grid;gap:7px;font-size:.88rem;overflow-wrap:anywhere}
+.ruleInfo select{scroll-margin-bottom:95px}
+.ruleProblem{color:#a32338}
+.ruleSummary{color:#42506b;font-weight:650}
+.clashLine{line-height:1.55;color:#3c2635}
+.clashLine .ruleDot{vertical-align:-1px;margin-right:7px;width:11px;height:11px}
+.clashLine b{margin-right:4px}
+.ruleDialog .ruleShare{margin:12px 0 0;font-size:.84rem}
+#ruleEmpty{color:#a32338}
+.ruleDialog .modalfoot{flex-wrap:wrap}
+@media(max-width:1000px){.intro{flex-wrap:wrap}.actions{flex-wrap:wrap}.actions button{padding-inline:11px}}
+@media(max-width:720px){.intro .actions{width:100%;display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}.intro .actions #rules{grid-column:1/-1}.intro .actions button{padding:0 5px;min-height:34px}.ruleDialog .modalfoot{gap:6px;padding:11px 12px}.ruleDialog .modalfoot button{padding:0 10px;font-size:.87rem}.ruleCard{padding:10px 12px}.ruleDialog .ruleIntro{font-size:.9rem}}
+@media(max-width:370px){.ruleDialog .modalfoot button{padding:0 7px}.ruleDialog .modalfoot .ic{display:none}}

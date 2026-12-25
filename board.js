@@ -328,6 +328,7 @@ const Board=(()=>{
   switch(action){
    case 'swap':next.students=swap(doc.students,data.a,data.b,rooms(doc));break;
    case 'move':next.students=move(doc.students,data.a,data.room,rooms(doc));break;
+   case 'rules':next.rules=data.rules;break;
    case 'labels':
     if(data.mode!=='original'&&!modes.includes(data.mode))throw Error('반 표시 방식을 확인해 주세요.');
     next.labelMode=data.mode;break;
@@ -634,6 +635,191 @@ async function copyLink(){
 }
 
 ;
+// Each line is an independent group. Persist only immutable roster IDs.
+const Separation=(()=>{
+ const key=s=>s.normalize('NFKC').trim().replace(/\s+/g,'').toLowerCase();
+ const colors=['#b51631','#ffadb2','#922263','#ffca96','#5844a1','#a5e2da','#155783','#ffdf82','#216345','#cfb4fa'];
+ const color=n=>colors[n-1]||'hsl('+Math.round(n*137.508%360)+' 62% '+(n%2?'32%':'80%')+')';
+ const ink=n=>n%2?'#fff':'#351727';
+ const validNo=n=>Number.isSafeInteger(n)&&n>0;
+ const title=n=>'금지 기준 '+n;
+ function index(students){
+  const byName=new Map(),byId=new Map();
+  for(const s of students){
+   const k=key(s.name);
+   if(!byName.has(k))byName.set(k,[]);
+   byName.get(k).push(s);byId.set(s.id,s)
+  }
+  return {byName,byId}
+ }
+ function collisions(rules,byId){
+  const flags=new Map(),rooms=[];
+  for(const {no,groups} of rules){
+   if(!validNo(no))continue;
+   for(const group of groups){
+    const buckets=new Map();
+    for(const id of new Set(group)){
+     const student=byId.get(id);if(!student)continue;
+     if(!buckets.has(student.room))buckets.set(student.room,[]);
+     buckets.get(student.room).push(student)
+    }
+    for(const [room,people] of buckets){
+     if(people.length<2)continue;
+     rooms.push({room,people,no});
+     for(const {id} of people){
+      if(!flags.has(id))flags.set(id,new Set());
+      flags.get(id).add(no)
+     }
+    }
+   }
+  }
+  return {flags:new Map(Array.from(flags,([id,ns])=>[id,[...ns]])),rooms}
+ }
+ function makeDraft(rule,idx){
+  if(!validNo(rule.no))throw Error('기준 번호를 확인해 주세요.');
+  const picks=new Map();
+  const text=rule.groups.map((ids,i)=>ids.map((id,j)=>{
+   const s=idx.byId.get(id);
+   if(!s)throw Error('기준에 등록한 학생을 찾을 수 없습니다. 명단을 확인해 주세요.');
+   picks.set(i+'-'+j,id);
+   return s.name
+  }).join(', ')).join('\n');
+  return {no:rule.no,text,picks}
+ }
+ function parse(draft,idx){
+  const groups=[],issues=[],choices=[];
+  draft.text.split(/\r\n?|\n/).forEach((row,i)=>{
+   if(!row.trim())return;
+   const parts=row.split(/[,，、]/).map(v=>v.trim()).filter(Boolean);
+   const ids=new Set();
+   let valid=true;
+   const problem=msg=>{valid=false;issues.push((i+1)+'행 · '+msg)};
+   parts.forEach((name,j)=>{
+    const people=idx.byName.get(key(name))||[],slot=i+'-'+j;
+    if(!people.length)return problem('‘'+name+'’ 학생을 명단에서 찾을 수 없습니다.');
+    let selected=people[0];
+    if(people.length>1){
+     selected=people.find(s=>s.id===draft.picks.get(slot));
+     choices.push({slot,name,people,selected,line:i+1,pos:j+1});
+     if(!selected){valid=false;return}
+    }
+    if(ids.has(selected.id))return problem('‘'+name+'’ 학생이 중복되었습니다.');
+    ids.add(selected.id)
+   });
+   if(parts.length<2)problem('쉼표로 두 명 이상을 구분해 주세요.');
+   if(valid)groups.push([...ids])
+  });
+  if(!draft.text.trim())issues.push('같은 반에 배정하지 않을 학생을 두 명 이상 입력하세요.');
+  return {rule:{no:draft.no,groups},issues,choices,valid:!issues.length&&choices.every(c=>c.selected)}
+ }
+ // Reconfirm ambiguous students on an edited line, even if names repeat.
+ function change(draft,text){
+  const old=draft.text.split('\n'),rows=text.split('\n');
+  const shape=line=>(line||'').split(/[,，、]/).map(key).filter(Boolean).join(',');
+  for(const slot of draft.picks.keys()){
+   const i=+slot.split('-')[0];
+   if(shape(old[i])!==shape(rows[i]))draft.picks.delete(slot)
+  }
+  draft.text=text
+ }
+ function paint(ns){
+  const fill=ns.length===1?color(ns[0]):'linear-gradient(110deg,'+ns.map((n,i)=>color(n)+' '+(i*100/ns.length)+'% '+((i+1)*100/ns.length)+'%').join(',')+')';
+  const mixed=ns.some(n=>ink(n)!==ink(ns[0]));
+  return ' data-conflict="'+ns.join(' ')+'"'+(mixed?' data-mixed="true"':'')+' style="--flag-fill:'+fill+';--flag-ink:'+ink(ns[0])+'"'
+ }
+ function dot(n){return '<i class="ruleDot" style="background:'+color(n)+'" aria-hidden="true"></i>'}
+ function renderButton(doc){
+  const result=collisions(doc.rules||[],index(doc.students).byId),total=result.flags.size;
+  const button=$('#rules');
+  button.classList.toggle('hasClash',total>0);
+  button.innerHTML=ic('ShieldCheck')+'같은 반 금지 확인'+(doc.rules?.length?'<span class="ruleCount">'+total+'명</span>':'');
+  button.title=doc.rules?.length?'금지 기준 '+doc.rules.length+'개 · 같은 반에 배정된 학생 '+total+'명':'같은 반에 배정하지 않을 학생 설정';
+  return result.flags
+ }
+ let editor=null;
+ function card(draft){
+  const n=draft.no,id='ruleText'+n;
+  return '<section class="ruleCard" data-rule="'+n+'"><div class="ruleHead"><label for="'+id+'">'+dot(n)+title(n)+'</label>'+
+   btn('remove-rule','삭제','small flat','Trash2','data-no="'+n+'" aria-label="'+title(n)+' 삭제"')+'</div>'+
+   '<textarea rows="2" spellcheck="false" autocomplete="off" data-no="'+n+'" id="'+id+'" placeholder="예시) 김민준, 이서윤, 박지호&#10;최하린, 정수아" aria-describedby="ruleInfo'+n+'">'+escape(draft.text)+'</textarea>'+
+   '<div id="ruleInfo'+n+'" class="ruleInfo"></div></section>'
+ }
+ function open(){
+  if(view||busy)return;
+  const idx=index(live.doc.students),rules=live.doc.rules||[];
+  const drafts=rules.map(r=>makeDraft(r,idx));
+  editor={drafts,base:JSON.stringify(rules),idx,next:Math.max(0,...rules.map(r=>r.no))+1};
+  showDialog('같은 반 금지 확인',
+   '<p class="ruleIntro">한 줄에 이름을 쉼표로 구분해 입력하세요. 줄을 바꾸면 별도 묶음이 됩니다. 각 묶음에서 <b>같은 반에 있는 두 명 이상</b>만 색으로 표시합니다.</p>'+
+   '<div id="ruleList">'+drafts.map(card).join('')+'</div><div id="ruleEmpty" hidden>저장하면 모든 금지 기준이 해제됩니다.</div>'+
+   '<p class="ruleShare">기준은 이 명단의 공동 편집자와 공유되며 버전 기록에 남습니다.</p>',
+   btn('add-rule','기준 추가','tint','Plus')+'<span class="grow"></span>'+cancel()+btn('save-rules','저장 및 확인','primary'),true);
+  modal.classList.add('ruleDialog');
+  if(!drafts.length)add();
+  else{refresh();$('#ruleText'+drafts[0].no).focus({preventScroll:true})}
+ }
+ function add(){
+  const d={no:editor.next++,picks:new Map(),text:''};
+  editor.drafts.push(d);$('#ruleList').insertAdjacentHTML('beforeend',card(d));
+  refresh();const field=$('#ruleText'+d.no);field.focus();field.scrollIntoView({block:'nearest'})
+ }
+ function remove(n){
+  editor.drafts=editor.drafts.filter(r=>r.no!==n);
+  $('#ruleList [data-rule="'+n+'"]').remove();refresh()
+ }
+ function choice(c,n){
+  const options=c.people.map(s=>{
+   const t=(s.score==null?'점수 없음':format(s.score)+'점')+' · '+roomName(s.room)+'반 · 학번 '+Roster.currentId(s)+' · 원학번 '+s.id;
+   return '<option value="'+escape(s.id)+'"'+(s===c.selected?' selected':'')+'>'+escape(t)+'</option>'
+  }).join('');
+  return '<label>'+c.line+'행 '+c.pos+'번째 · '+escape(c.name)+' (동명이인)<select required data-no="'+n+'" data-slot="'+c.slot+'"><option value="">점수와 학번으로 학생 선택</option>'+options+'</select></label>'
+ }
+ function preview(d,strict=false){
+  const el=$('#ruleInfo'+d.no),r=parse(d,editor.idx);
+  const {rooms,flags}=collisions([r.rule],editor.idx.byId);
+  const info=rooms.map(({room,people})=>'<div class="clashLine">'+dot(d.no)+'<b>'+roomText(room)+'반</b> '+people.map(s=>escape(s.name)+(editor.idx.byName.get(key(s.name)).length>1?' ('+escape(Roster.currentId(s))+')':'')).join(', ')+'</div>');
+  let html=r.choices.map(c=>choice(c,d.no)).join('');
+  if(strict||d.text.trim())html+=r.issues.map(msg=>'<div class="ruleProblem">'+escape(msg)+'</div>').join('');
+  if(r.choices.some(c=>!c.selected))html+='<div class="ruleProblem">동명이인을 선택해 주세요.</div>';
+  if(r.rule.groups.length)html+='<div class="ruleSummary">'+r.rule.groups.length+'묶음 · '+(flags.size?'같은 반 '+flags.size+'명':'같은 반 배정 없음')+'</div>'+info.join('');
+  el.innerHTML=html;
+  return r
+ }
+ function refresh(){
+  if(!editor||!$('#ruleList'))return;
+  editor.idx=index(live.doc.students);
+  $('#ruleEmpty').hidden=!!editor.drafts.length;
+  editor.drafts.forEach(d=>preview(d));
+  if(editor.base!==JSON.stringify(live.doc.rules||[]))warn('다른 선생님이 기준을 변경했습니다. 창을 닫고 다시 열어 최신 기준을 확인하세요.')
+ }
+ function update(el){
+  if(!editor||!el.closest('#ruleList'))return;
+  const d=editor.drafts.find(d=>d.no===+el.dataset.no);
+  if(!d)return;
+  if(el.tagName==='TEXTAREA')change(d,el.value);
+  else if(el.tagName==='SELECT')d.picks.set(el.dataset.slot,el.value);
+  else return;
+  preview(d);
+  if(el.tagName==='SELECT')$('#ruleInfo'+d.no+' [data-slot="'+el.dataset.slot+'"]')?.focus({preventScroll:true})
+ }
+ async function save(){
+  if(!editor||busy||view)return;
+  if(editor.base!==JSON.stringify(live.doc.rules||[]))return refresh();
+  const results=editor.drafts.map(d=>preview(d,true)),bad=results.find(r=>!r.valid);
+  if(bad){
+   const field=$('#ruleInfo'+bad.rule.no+' select:invalid')||$('#ruleText'+bad.rule.no);
+   field.focus();field.closest('section').scrollIntoView({block:'center'});return
+  }
+  const rules=results.map(r=>r.rule);
+  if(JSON.stringify(rules)===editor.base){closeModal();return}
+  const count=collisions(rules,editor.idx.byId).flags.size;
+  const detail='금지 기준 '+rules.length+'개 · 같은 반 '+count+'명';
+  await commit('rules',{rules},{title:'같은 반 금지 기준 변경',detail},count?'같은 반에 배정된 '+count+'명을 표시했습니다.':rules.length?'같은 반에 배정된 학생이 없습니다.':'모든 금지 기준을 해제했습니다.')
+ }
+ return {index,collisions,parse,makeDraft,change,color,paint,title,renderButton,open,add,remove,save,refresh,update,clear(){editor=null}}
+})();
+
+;
 'use strict';
 const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s));
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -722,6 +908,7 @@ function warn(msg){
  else toast(msg,true)
 }
 function showDialog(title,body,foot='',wide=false){
+ if(modal.classList.contains('ruleDialog') && title!=='같은 반 금지 확인')Separation.clear();
  hideFilter();$('#toast').hidden=true;modal.className=wide?'wide':'';
  modal.innerHTML=`<div class="sectionhead"><h2 id="dialogTitle">${escape(title)}</h2>${btn('close','','flat square','X','aria-label="닫기"')}</div><div class="content">${body}</div>${foot?`<div class="modalfoot">${foot}</div>`:''}`;
  if(!modal.open)modal.showModal();modal.scrollTop=0
@@ -729,7 +916,7 @@ function showDialog(title,body,foot='',wide=false){
 const cancel=()=>btn('close','취소');
 const closeModal=()=>{
  const resume=choosingName;choosingName=false;
- modal.close();modal.innerHTML='';importing=null;$('#file').value='';
+ Separation.clear();modal.className='';modal.close();modal.innerHTML='';importing=null;$('#file').value='';
  if(resume&&!ending)sync()
 };
 function status(){
@@ -739,6 +926,8 @@ function status(){
  $('#undo').disabled=!!view||!live.doc.back||(busy&&!undoing);
  $('#redo').disabled=!!view||busy||!live.doc.forward.length;
  $('#reset').disabled=!!view||busy;
+ $('#rules').disabled=!!view||busy;
+ if(modal.open&&modal.classList.contains('ruleDialog'))for(const field of modal.querySelectorAll('button,textarea,select'))field.disabled=busy;
  renderNames()
 }
 function filterLabel(){
@@ -801,10 +990,11 @@ function mark(s){
  const i=s.toLowerCase().indexOf(search.toLowerCase());
  return !search||i===-1?escape(s):escape(s.slice(0,i))+'<mark>'+escape(s.slice(i,i+search.length))+'</mark>'+escape(s.slice(i+search.length))
 }
-function studentRow(s,limit){
+function studentRow(s,limit,flags=[]){
+ const alert=flags.length?' · 같은 반 금지 위반 · '+flags.map(Separation.title).join(', '):'';
  const changed=s.origin!==s.room,chosen=s.id===selected;
- const label=`${roomName(s.room)}반 ${spokenCode(s)} ${s.name} ${s.score===null?'성적 미입력':format(s.score)+'점'}${changed?' · 원래 '+roomName(s.origin)+'반':''}`;
- return `<button class="student gridline${chosen?' chosen':''}${changed?' changed':''}${pending.includes(s.id)?' flash':''}" data-sid="${escape(s.id)}" data-act="student" aria-pressed="${chosen}" aria-disabled="${!!view}" title="${escape(label)}" aria-label="${escape(label)}"><span class="sid">${mark(studentCode(s))}</span><span class="pname">${mark(s.name)}</span><span class="score${format(s.score).length>6?' extended':''}">${s.score!=null&&s.score>=0&&s.score<1000&&format(s.score).length<=5?`<span class="track" aria-hidden="true"><i style="width:${Math.min(100,s.score/limit*100)}%"></i></span>`:''}${format(s.score)}</span></button>`
+ const label=`${roomName(s.room)}반 ${spokenCode(s)} ${s.name} ${s.score===null?'성적 미입력':format(s.score)+'점'}${changed?' · 원래 '+roomName(s.origin)+'반':''}${alert}`;
+ return `<button class="student gridline${chosen?' chosen':''}${changed?' changed':''}${pending.includes(s.id)?' flash':''}"${flags.length?Separation.paint(flags):''} data-sid="${escape(s.id)}" data-act="student" aria-pressed="${chosen}" aria-disabled="${!!view}" title="${escape(label)}" aria-label="${escape(label)}"><span class="sid">${mark(studentCode(s))}</span><span class="pname">${mark(s.name)}</span><span class="score${format(s.score).length>6?' extended':''}">${s.score!=null&&s.score>=0&&s.score<1000&&format(s.score).length<=5?`<span class="track" aria-hidden="true"><i style="width:${Math.min(100,s.score/limit*100)}%"></i></span>`:''}${format(s.score)}</span></button>`
 }
 function refreshSlots(){
  const from=selected&&live.doc.students.find(s=>s.id===selected)?.room;
@@ -830,6 +1020,7 @@ function draw(){
  if(!role)return;
  const d=work().doc,ss=d.students,rooms=Board.rooms(d),avg=Board.mean(ss);
  names=Board.labels(rooms,d.labelMode);
+ const flags=Separation.renderButton(d);
  drawStudentView();
  const original=Board.originalMode(rooms);
  $('#labelMode').options[0].hidden=original!=='original';
@@ -862,7 +1053,7 @@ function draw(){
   const all=ss.filter(s=>s.room===r),students=Board.sort(all.filter(matches),numberView&&sortKey==='id'?'number':sortKey,direction),mean=Board.mean(all);
   return `<article class="card" aria-label="${roomText(r)}반" style="--wash:${wash};--deep:${deep};--accent:${accent}" data-room="${escape(r)}">
    <div class="sticky"><div class="cardtop"><div class="cardtitle"><b>${roomText(r)}반</b><small>${search?students.length+' / ':''}${all.length}명</small></div><div class="avg">${mean==='–'?'평균 –':`평균 <b>${mean}</b>점`}</div></div>
-   <div class="head gridline"><span>${numberView?'번호':'학번'}</span><span>이름</span><span>성적</span></div></div>${students.map(s=>studentRow(s,maxScore)).join('')}<button type="button" class="slot" data-act="move" data-room="${escape(r)}"></button></article>`
+   <div class="head gridline"><span>${numberView?'번호':'학번'}</span><span>이름</span><span>성적</span></div></div>${students.map(s=>studentRow(s,maxScore,flags.get(s.id))).join('')}<button type="button" class="slot" data-act="move" data-room="${escape(r)}"></button></article>`
  }).join('')||`<div class="emptyBoard">검색 결과가 없습니다. ${btn('clear','전체 명단 보기','textlink')}</div>`;
  refreshSlots();fitRows();
  if(overview)for(const card of $$('.card'))card.scrollTop=scrolls.get(card.dataset.room)||0;
@@ -934,13 +1125,13 @@ async function commit(kind,data,note,msg){
   if(search)clearSearch();if(modal.open)closeModal();remember();draw();pending=[];
   if(!panel.hidden)await refreshHistory();
   if(kind==='swap'||kind==='move')msg+=' 두 반의 학번과 번호를 다시 매겼습니다.';
-  toast(merged?msg+' 다른 선생님의 변경도 함께 반영했습니다.':msg,false,['swap','move','labels'].includes(kind)?btn('undo','실행 취소','textlink','',`data-rev="${next.rev}"`):'')
+  toast(merged?msg+' 다른 선생님의 변경도 함께 반영했습니다.':msg,false,['swap','move','labels','rules'].includes(kind)?btn('undo','실행 취소','textlink','',`data-rev="${next.rev}"`):'')
   return true
  }catch(e){await handleFailure(e);return false}finally{busy=false;status()}
 }
 async function handleFailure(e){
  if(e.status===401)return signOut(e.message);
- if(e.status===409&&vault){clearSelection();if(modal.open)closeModal();try{await receive(vault,true)}catch{offline=true}}
+ if(e.status===409&&vault){clearSelection();if(modal.open&&!modal.classList.contains('ruleDialog'))closeModal();try{await receive(vault,true)}catch{offline=true}}
  else if(!e.status)offline=true;
  if(!modal.open)draw();warn(e.message)
 }
@@ -954,7 +1145,7 @@ async function receive(repo,force=false){
  const interrupted=selected&&!retain;
  if(!retain)selected=null;
  selectedRev=retain?r.rev:0;
- live=r;pending=[];remember();draw();
+ live=r;pending=[];remember();draw();Separation.refresh();
  if(!panel.hidden)await refreshHistory();
  if(!force)toast(interrupted?'선택 중인 배치가 변경되었습니다. 최신 명단에서 다시 선택해 주세요.':`${r.note.actor}님의 변경을 반영했습니다. ${r.note.title}`,!!interrupted)
 }
@@ -971,7 +1162,8 @@ function compareVersions(current,target){
  const diff=Board.difference(current,target,true);
  const ids=Board.rooms(current),now=Board.labels(ids,current.labelMode),then=Board.labels(ids,target.labelMode);
  const renamed=ids.filter(id=>now.get(id)!==then.get(id));
- const labels=renamed.length?'<div class="note">반 표시 변경 · '+renamed.map(id=>escape(now.get(id))+'반 → '+escape(then.get(id))+'반').join(', ')+'</div>':'';
+ const rules=JSON.stringify(current.rules||[])===JSON.stringify(target.rules||[])?'':'<div class="note">같은 반 금지 기준 변경 · 현재 '+(current.rules||[]).length+'개 → 적용 후 '+(target.rules||[]).length+'개</div>';
+ const labels=rules+(renamed.length?'<div class="note">반 표시 변경 · '+renamed.map(id=>escape(now.get(id))+'반 → '+escape(then.get(id))+'반').join(', ')+'</div>':'');
  const rooms=diff.filter(d=>d.now!==d.then).length,scores=diff.filter(d=>d.scoreNow!==d.scoreThen).length;
  const codes=diff.filter(d=>d.renumbered).length;
  if(!diff.length)return labels||'<div class="note">현재와 반 배치, 학번, 번호 및 성적이 같습니다.</div>';
@@ -989,7 +1181,7 @@ function confirmAction(kind,rev){
  if(!reset&&(!view||view.rev!==rev))return warn('복원할 버전을 다시 선택해 주세요.');
  const target=reset?Board.transition(live,'reset'):view.doc;
  const title=reset?'처음 배치로 초기화할까요?':`버전 ${rev} 상태로 복원할까요?`;
- const desc=reset?'처음 불러온 반 배치와 학번, 번호로 되돌립니다. 추가한 성적은 유지합니다.':'선택한 버전의 반 배치, 학번, 번호, 반 표시와 성적을 적용합니다.';
+ const desc=reset?'처음 불러온 반 배치와 학번, 번호로 되돌립니다. 추가한 성적과 금지 기준은 유지합니다.':'선택한 버전의 반 배치, 학번, 번호, 반 표시, 성적과 금지 기준을 적용합니다.';
  showDialog(title,`<p>${desc}</p>${compareVersions(live.doc,target)}<p style="margin-top:14px">모든 참여자에게 적용됩니다. 지금 상태는 버전 기록에서 다시 복원할 수 있습니다.</p>`,cancel()+btn('confirm-'+kind,reset?'초기화':'이 버전 복원','primary','',`data-rev="${rev||1}"`))
 }
 // Commit each click separately. A conflicting edit or a colleague's action stops the queue.
@@ -1007,7 +1199,7 @@ async function reverse(kind,confirmed=false){
    const by=undo?Board.appliedNote(live.note):live.note;
    if(!confirmed&&by.actorId!==actorId()&&by.actorId!==scope){
     dialogBase=live.rev;
-    showDialog(undo?'다른 선생님의 작업을 취소할까요?':'공동 명단에서 다시 실행할까요?',`<p>${escape(by.actor||'다른 선생님')}님의 ‘${escape(by.title||'명단 변경')}’ 기록입니다.</p><div class="note">모든 참여자에게 버전 ${rev}의 배치, 학번, 번호와 성적이 적용됩니다. 기존 버전 기록은 유지됩니다.</div>`,cancel()+btn('confirm-reverse',title,'primary','',`data-kind="${kind}"`));
+    showDialog(undo?'다른 선생님의 작업을 취소할까요?':'공동 명단에서 다시 실행할까요?',`<p>${escape(by.actor||'다른 선생님')}님의 ‘${escape(by.title||'명단 변경')}’ 기록입니다.</p><div class="note">모든 참여자에게 버전 ${rev}의 배치, 학번, 번호, 성적과 금지 기준이 적용됩니다. 기존 버전 기록은 유지됩니다.</div>`,cancel()+btn('confirm-reverse',title,'primary','',`data-kind="${kind}"`));
     return
    }
    const ok=await commit(kind,{rev},{title,detail:`버전 ${rev} 상태로 이동`},undo?'한 단계 되돌렸습니다.':'다시 실행했습니다.');
@@ -1161,6 +1353,10 @@ async function action(e){
  const a=b.dataset.act,rev=+b.dataset.rev;
  if(busy&&!(undoing&&a==='undo')&&!['clear','left','right'].includes(a))return;
  switch(a){
+ case 'rules':Separation.open();break;
+ case 'add-rule':Separation.add();break;
+ case 'remove-rule':Separation.remove(+b.dataset.no);break;
+ case 'save-rules':await Separation.save();break;
  case 'student':await choose(b.dataset.sid);break;
  case 'move':await moveSelected(b.dataset.room);break;
  case 'student-view':{
@@ -1229,9 +1425,11 @@ $('#labelMode').addEventListener('change',e=>setLabelMode(e.target.value).catch(
 $('#search').addEventListener('input',e=>{search=e.target.value.trim();offset=0;viewport.scrollTop=0;draw()});
 $('#file').addEventListener('change',e=>{if(e.target.files.length)readFile(e.target.files[0])});
 modal.addEventListener('input',e=>{
+ if(e.target.tagName==='TEXTAREA')Separation.update(e.target);
  if(e.target.id==='nick'){e.target.removeAttribute('aria-invalid');$('#formError')?.remove()}
  if(e.target.id==='boardName'){importing.title=e.target.value;updateImport()}});
 modal.addEventListener('change',e=>{
+ if(e.target.dataset.slot!==undefined)Separation.update(e.target);
  const el=e.target,d=el.dataset,job=importing;if(!job?.sheets)return;
  if(d.sheet!==undefined){job.sheets[+d.sheet].enabled=el.checked}
  else if(d.header!==undefined){const s=job.sheets[+d.header];s.index=+el.value;s.m=Roster.mapping(s.rows[s.index].cells)}
